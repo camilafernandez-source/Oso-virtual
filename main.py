@@ -37,7 +37,19 @@ expresiones_osito = {
 
     "dormido": pygame.image.load(
             RUTA_ASSETS / "osito" / "osito_dormido_transparente.png"
-        ).convert_alpha(),
+    ).convert_alpha(),
+
+    "feliz": pygame.image.load(
+        RUTA_ASSETS / "osito" / "osito_feliz_transparente.png"
+    ).convert_alpha(),
+
+    "triste": pygame.image.load(
+            RUTA_ASSETS / "osito" / "osito_triste_transparente.png"
+    ).convert_alpha(),
+
+    "confundido": pygame.image.load(
+            RUTA_ASSETS / "osito" / "osito_confundido_transparente.png"
+    ).convert_alpha()
 }
 menu_acciones = pygame.image.load(
     RUTA_ASSETS / "interfaz" / "menu_acciones.png"
@@ -87,7 +99,10 @@ COLOR_FELICIDAD = "#DDA8BB"
 COLOR_TEXTO = "#503B46"
 
 estado_osito = "normal"
+expresion_osito = "normal"
 tiempo_enojo = 0
+tiempo_confundido = -1000
+tiempo_jugar = -2000
 
 energia = 100
 descenso_sueño = pygame.time.get_ticks()
@@ -121,7 +136,7 @@ def dibujar_barra (x,y, valor, color, etiqueta):
 
     ventana.blit(texto, rect_texto)
     #posicion vertical
-    y_barra= y + 18
+    y_barra= y + 21
     pygame.draw.rect(
         ventana,
         COLOR_FONDO_BARRA,
@@ -143,7 +158,7 @@ def tocar_osito(x,y):
     local_y = y - POS_OSITO[1]
 
     if 0 <= local_x < 548 and 0 <= local_y < 548:
-        return mascaras_osito[estado_osito].get_at(
+        return mascaras_osito[expresion_osito].get_at(
             (local_x, local_y)
         )
     return False
@@ -162,6 +177,20 @@ def obtener_mensaje():
     else:
         return "Holaa"
 
+def obtener_expresion():
+    if estado_osito == "dormido":
+        return "dormido"
+    elif estado_osito == "molesto":
+        return "molesto"
+    elif pygame.time.get_ticks() - tiempo_confundido < 1000:
+        return "confundido"
+    elif acariciando or pygame.time.get_ticks() - tiempo_jugar < 2000:
+        return "feliz"
+    elif hambre < 30 or energia < 30 or felicidad < 30:
+        return "triste"
+    else:
+        return "normal"
+
 while ejecutando:
     #obtiene los eventos que ocurren en la ventana
     for evento in pygame.event.get():
@@ -175,6 +204,20 @@ while ejecutando:
                 if boton_comida.collidepoint(evento.pos):
                     if hambre < 100 and estado_osito != "dormido":
                         hambre = min(100, hambre + 20)
+                        tiempo_confundido = pygame.time.get_ticks()
+                elif boton_jugar.collidepoint(evento.pos):
+                    if (estado_osito != "dormido") and felicidad < 100 and energia >= 20 and hambre >=5:
+                        felicidad = min(100, felicidad + 20)
+                        energia -= 10
+                        hambre -= 5
+                        tiempo_jugar = pygame.time.get_ticks()
+                elif boton_dormir.collidepoint(evento.pos):
+                    if energia < 100 and estado_osito != "dormido":
+                        estado_osito = "dormido"
+                        descenso_sueño = pygame.time.get_ticks()
+
+                elif boton_accesorios.collidepoint(evento.pos):
+                    pass #para que no ejecute ninguna accion
                 #evita que un mismo click active el boton e interactue con el oso
                 elif tocar_osito(x,y):
                     inicio_click = evento.pos
@@ -188,22 +231,22 @@ while ejecutando:
                 if (x - inicio_click[0])**2 + (y - inicio_click[1])**2 > 10**2:
                     acariciando = True
             #comprueba si estamos manteniendo el boton presionado
-            if acariciando and evento.buttons[0]:
+            if acariciando and evento.buttons[0] and estado_osito != "dormido":
                 if tocar_osito(x,y):
                     if pygame.time.get_ticks() - caricia >= 500:
                         felicidad = min(100, felicidad + 1)
                         caricia = pygame.time.get_ticks()
+
         if evento.type == pygame.MOUSEBUTTONUP:
             if evento.button == 1 and inicio_click is not None:
 
                 if not acariciando:
                     if estado_osito == "dormido":
-                        if energia < 50:
-                            estado_osito = "molesto"
-                            tiempo_enojo = pygame.time.get_ticks()
-                    else:
-                        estado_osito = "molesto"
-                        tiempo_enojo = pygame.time.get_ticks()
+                            energia = max(1, energia)
+                            descenso_sueño = pygame.time.get_ticks()
+
+                    estado_osito = "molesto"
+                    tiempo_enojo = pygame.time.get_ticks()
                 inicio_click = None
                 acariciando = False
 
@@ -242,12 +285,22 @@ while ejecutando:
         ventana.blit(ventana_dia, (60, 72))
 
     #dibuja al osito segun el estado
-    ventana.blit(expresiones_osito[estado_osito], POS_OSITO)
+    expresion_osito = obtener_expresion()
+    ventana.blit(expresiones_osito[expresion_osito], POS_OSITO)
     ventana.blit(menu_acciones, POS_MENU)
 
     #modifica la apariencia del bloque
     if hambre == 100 or estado_osito == "dormido":
         ventana.blit(boton_bloqueado, boton_comida.topleft)
+
+    #boton de dormir
+    if energia == 100 or estado_osito == "dormido":
+        ventana.blit(boton_bloqueado, boton_dormir.topleft)
+
+    if (estado_osito == "dormido" or felicidad == 100 or energia < 10 or hambre < 5):
+        ventana.blit(boton_bloqueado, boton_jugar.topleft)
+
+    ventana.blit(boton_bloqueado, boton_accesorios.topleft)
     ventana.blit(globo_dialogo, POS_GLOBO)
 
     #selecciona el mensaje segun el estado del osito
